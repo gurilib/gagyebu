@@ -565,26 +565,35 @@ addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(/^(quick|qu
 
 // 저장소 연결
 let settled=false,tried=false;
-document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mode!=='wait'&&!document.querySelector('dialog[open]')){render();runAuto()}});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&mode!=='wait'&&!document.querySelector('dialog[open]')){render();runAuto();publishSaving()}});
 // 자녀 계정에는 허락한 화면만 따로 저장해 둔 것을 보여 줍니다. 원본 기록은 자녀 계정으로 읽을 수 없습니다.
 let kidT;
 function publishKids(){if(!CLOUD||CLOUD.role==='kid')return;clearTimeout(kidT);kidT=setTimeout(()=>{if(mode!=='real'||!['tx','cats','cards','assets','fixed','marks','kids'].every(c=>loaded.has(c)))return;
   const cur=today().slice(0,7),ms=[0,1,2,3,4,5].map(k=>addM(cur,-k)),vm=V.month,k=kid();
   for(const m of ms){V.month=m;const d={body:kidsBody(),recap:k.recap?recapBody(1,m):''};if(JSON.stringify(d)!==JSON.stringify({body:real.kids[m]?.body,recap:real.kids[m]?.recap}))chain=chain.then(()=>db.doc('kids/'+m).set(d)).catch(()=>{});real.kids[m]=d}
   V.month=vm;for(const m in real.kids)if(!ms.includes(m)){delete real.kids[m];chain=chain.then(()=>db.doc('kids/'+m).delete()).catch(()=>{})}},2500)}
+// 절약 위젯: 금액 없이 날마다 한 글자만 저장합니다. n 안 쓴 날, s 하루 몫 안에서 쓴 날, o 넘은 날, x 썼지만 예산이 없는 날, - 기록 없음. 매달 나가는 돈은 세지 않습니다.
+function dayCodes(m){const t=today(),b=+D().set.budget,L=lastD(m),W=wrote(m),day={},have=new Set;let fx=0,bef=0,s='';
+  for(const x of txs())if(x.type==='out')for(const c of charges(x))if(c.date.startsWith(m)){if(x.fix){fx+=c.amt;if(x.fixm===m)have.add(x.fix)}else if(x.date.startsWith(m))day[x.date]=(day[x.date]||0)+c.amt;else bef+=c.amt}
+  for(const f of fixeds())if(!have.has(f.id)&&!(f.skip||[]).includes(m)&&m+'-'+p2(Math.min(+f.day,lastD(m)))>=f.start)fx+=lastAmt(f);
+  for(let i=1;i<=L;i++){const d=m+'-'+p2(i),a=day[d]||0;if(d>t)break;s+=a?!b?'x':a<=(b-fx-bef)/(L-i+1)?'s':'o':W[d]?'n':'-';bef+=a}return s}
+let savT,savOld='';
+function publishSaving(){if(!CLOUD||CLOUD.role==='kid')return;clearTimeout(savT);savT=setTimeout(()=>{if(mode!=='real'||!['tx','fixed','marks','widget'].every(c=>loaded.has(c)))return;
+  const t=today(),cur=t.slice(0,7),pm=addM(cur,-1),d={at:t,plan:+D().set.budget>0,m:{[pm]:dayCodes(pm),[cur]:dayCodes(cur)}},j=JSON.stringify([d.at,d.plan,d.m[pm],d.m[cur]]);if(j===savOld)return;savOld=j;chain=chain.then(()=>db.doc('widget/saving').set(d)).catch(()=>{savOld=''})},2500)}
 let quick='',qp={};
 function runQuick(){const h=quick;if(!h||mode==='wait'||KID)return;quick='';h==='cal'?ACT.showCal():openSheet({type:h==='quick-in'?'in':'out',...(/^[wh]$/.test(qp.who)?{who:qp.who}:{}),...(cats('out').some(c=>c.id===qp.cat)?{cat:qp.cat}:{})});qp={}}
 async function connect(){
   if(CLOUD){db=await window.claude.use('db');tried=true;if(CLOUD.role==='kid'){KID={};V.view='kids';db.collection('kids').onSnapshot(s=>{KID={};s.docs.forEach(d=>KID[d.id]=d.data());mode='real';if(!V.view.startsWith('kids'))V.view='kids';render()});return}
-    if(!ls.get('who'))ls.set('who',CLOUD.role);db.collection('kids').onSnapshot(s=>{loaded.add('kids');const m={};s.docs.forEach(d=>m[d.id]=d.data());real.kids=m;publishKids()})}
+    if(!ls.get('who'))ls.set('who',CLOUD.role);db.collection('kids').onSnapshot(s=>{loaded.add('kids');const m={};s.docs.forEach(d=>m[d.id]=d.data());real.kids=m;publishKids()});
+    db.collection('widget').onSnapshot(s=>{loaded.add('widget');const d=s.docs.find(d=>d.id==='saving')?.data(),k=Object.keys(d?.m||{}).sort();savOld=d?JSON.stringify([d.at,d.plan,d.m[k[0]],d.m[k[1]]]):'';publishSaving()})}
   const use=window.claude?.use;if(!use){tried=true;if(mode==='wait'){mode='demo';note='저장소에 연결되지 않아 예시를 보여요'}return render()}
   const timer=setTimeout(()=>{if(mode==='wait')$('app').innerHTML='<p class="empty" style="margin:30vh 20px 0">저장된 기록을 아직 불러오지 못했어요. 연결되면 바로 보여 드릴게요.</p>'},10000);
   db=db||await use('db').catch(()=>null);tried=true;
   if(!db){clearTimeout(timer);if(mode==='wait'){mode='demo';note='저장소에 연결되지 않아 예시를 보여요'}return render()}
   const dead=()=>{clearTimeout(timer);toast('저장소 연결이 끊겼어요. 화면을 다시 열어 주세요')};
-  for(const c of['tx','cats','cards','assets','fixed','marks'])db.collection(c).onSnapshot(s=>{if(!s.metadata?.fromCache)loaded.add(c);const m={};s.docs.forEach(d=>m[d.id]=d.data());real[c]=m;if(mode==='real'&&V.view){render();runAuto();publishKids()}},dead);
+  for(const c of['tx','cats','cards','assets','fixed','marks'])db.collection(c).onSnapshot(s=>{if(!s.metadata?.fromCache)loaded.add(c);const m={};s.docs.forEach(d=>m[d.id]=d.data());real[c]=m;if(mode==='real'&&V.view){render();runAuto();publishKids();publishSaving()}},dead);
   db.doc('home/settings').onSnapshot(s=>{const d=s.data()||{};if(s.exists)real.set={...d};if(!s.metadata.fromCache)settled=true;
-    if(d.started||CLOUD&&settled){clearTimeout(timer);ls.set('started','1');if(!forced)mode='real';render();runAuto();publishKids();runQuick()}else if(settled&&mode==='wait'){clearTimeout(timer);mode='demo';render();quick=''}},dead);
+    if(d.started||CLOUD&&settled){clearTimeout(timer);ls.set('started','1');if(!forced)mode='real';render();runAuto();publishKids();publishSaving();runQuick()}else if(settled&&mode==='wait'){clearTimeout(timer);mode='demo';render();quick=''}},dead);
 }
 function boot(d){if(d?.V)V={...V,...d.V};const q=new URLSearchParams(location.search),g=q.get('go');if(g)qp={who:q.get('who')||'',cat:q.get('cat')||''};if(g)try{history.replaceState(null,'',location.pathname)}catch{}const h=g||location.hash.slice(1);if(VIEWS[h])V.view=h;render();if(d?.F)openSheet(d.F);else if(/^(quick|quick-in|cal)$/.test(h)){quick=h;runQuick()}if(d?.A)openA(d.A);connect()}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({V,F:F&&$('sheet').open?{...F,memo:$('memo').value}:null,A:A&&$('asheet').open?{...A,name:$('an').value,amt:num('aa'),qty:num('aq'),buy:num('ab'),price:num('ap')}:null}));
