@@ -345,7 +345,7 @@ setup(){
   <div class="add"><input id="newCat" placeholder="${V.ctype==='out'?'지출':'수입'} 카테고리 직접 추가" maxlength="12"><button class="ink" data-a="catadd">추가</button></div></section>
   <section><h2 style="margin-bottom:12px">입력자 이름</h2><div style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="fld"><span class="dot">왼쪽</span><input id="nmw" data-name="w" value="${esc(name('w'))}" maxlength="8"></label><label class="fld"><span class="dot h">오른쪽</span><input id="nmh" data-name="h" value="${esc(name('h'))}" maxlength="8"></label></div></section>
   <section><div class="hd" style="margin-bottom:0"><h2>자녀에게 보여줄 것</h2><button data-a="go" data-v="kids">화면 보기</button></div>${[['total','한 달 지출 총액'],['amount','카테고리별 금액','끄면 비율만 보여요'],['save','쓴 돈과 남은 돈 비율'],['income','수입 금액'],['split',name('w')+'·'+name('h')+' 비교'],['asset','자산 총액'],['pot','모으는 중인 목표','금액 없이 몇 %인지만 보여요'],['recap','지난달 결산 카드','위에서 고른 것만 카드에 나와요']].map(([id,t,x])=>`<button class="li" role="switch" aria-checked="${k[id]}" data-a="kid" data-v="${id}"><div><b>${esc(t)}</b>${x?`<span class="sm soft">${x}</span>`:''}</div><span class="sw"></span></button>`).join('')}</section>
-  <section><h2>홈 화면 위젯 시안</h2><p class="sm soft" style="margin-bottom:12px">설치용으로 만들 때 이 모양을 기준으로 해요. 지금 눌러 보면 입력 화면이 열려요.</p><div class="home">${widget()}</div></section>
+  <section><h2>빠른 입력</h2><p class="sm soft" style="margin-bottom:12px">누르면 입력 화면이 바로 열려요. 홈 화면에는 같은 모양의 Claude 위젯을 놓을 수 있어요.</p><div class="home">${widget()}</div></section>
   ${CLOUD?CLOUD.box():''}${backBox()}${mode!=='demo'||forced?`<section><button class="li" data-a="sample"><div><b>${forced?'우리 집 기록으로 돌아가기':'예시 화면 보기'}</b><span class="sm soft">우리 집 기록은 그대로 있어요</span></div><i class="ph ph-caret-right"></i></button></section>`:''}</div>`},
 kids(){
   return`<header class="pad"><div class="mon"><button class="ib" data-a="mon" data-v="-1" aria-label="이전 달"><i class="ph ph-caret-left"></i></button><span>${+V.month.slice(5)}월</span><button class="ib" data-a="mon" data-v="1" aria-label="다음 달" ${V.month>=today().slice(0,7)?'disabled':''}><i class="ph ph-caret-right"></i></button></div>${KID?'<button class="chip" data-c="out">나가기</button>':'<button class="chip" data-a="go" data-v="home">닫기</button>'}</header>`+(KID?KID[V.month]?.body||'<p class="empty" style="margin:20px">아직 볼 내용이 없어요</p>':kidsBody())}
@@ -572,8 +572,8 @@ function publishKids(){if(!CLOUD||CLOUD.role==='kid')return;clearTimeout(kidT);k
   const cur=today().slice(0,7),ms=[0,1,2,3,4,5].map(k=>addM(cur,-k)),vm=V.month,k=kid();
   for(const m of ms){V.month=m;const d={body:kidsBody(),recap:k.recap?recapBody(1,m):''};if(JSON.stringify(d)!==JSON.stringify({body:real.kids[m]?.body,recap:real.kids[m]?.recap}))chain=chain.then(()=>db.doc('kids/'+m).set(d)).catch(()=>{});real.kids[m]=d}
   V.month=vm;for(const m in real.kids)if(!ms.includes(m)){delete real.kids[m];chain=chain.then(()=>db.doc('kids/'+m).delete()).catch(()=>{})}},2500)}
-let quick='';
-function runQuick(){const h=quick;if(!h||mode==='wait'||KID)return;quick='';h==='cal'?ACT.showCal():openSheet({type:h==='quick-in'?'in':'out'})}
+let quick='',qp={};
+function runQuick(){const h=quick;if(!h||mode==='wait'||KID)return;quick='';h==='cal'?ACT.showCal():openSheet({type:h==='quick-in'?'in':'out',...(/^[wh]$/.test(qp.who)?{who:qp.who}:{}),...(cats('out').some(c=>c.id===qp.cat)?{cat:qp.cat}:{})});qp={}}
 async function connect(){
   if(CLOUD){db=await window.claude.use('db');tried=true;if(CLOUD.role==='kid'){KID={};V.view='kids';db.collection('kids').onSnapshot(s=>{KID={};s.docs.forEach(d=>KID[d.id]=d.data());mode='real';if(!V.view.startsWith('kids'))V.view='kids';render()});return}
     if(!ls.get('who'))ls.set('who',CLOUD.role);db.collection('kids').onSnapshot(s=>{loaded.add('kids');const m={};s.docs.forEach(d=>m[d.id]=d.data());real.kids=m;publishKids()})}
@@ -586,7 +586,7 @@ async function connect(){
   db.doc('home/settings').onSnapshot(s=>{const d=s.data()||{};if(s.exists)real.set={...d};if(!s.metadata.fromCache)settled=true;
     if(d.started||CLOUD&&settled){clearTimeout(timer);ls.set('started','1');if(!forced)mode='real';render();runAuto();publishKids();runQuick()}else if(settled&&mode==='wait'){clearTimeout(timer);mode='demo';render();quick=''}},dead);
 }
-function boot(d){if(d?.V)V={...V,...d.V};const g=new URLSearchParams(location.search).get('go');if(g)try{history.replaceState(null,'',location.pathname)}catch{}const h=g||location.hash.slice(1);if(VIEWS[h])V.view=h;render();if(d?.F)openSheet(d.F);else if(/^(quick|quick-in|cal)$/.test(h)){quick=h;runQuick()}if(d?.A)openA(d.A);connect()}
+function boot(d){if(d?.V)V={...V,...d.V};const q=new URLSearchParams(location.search),g=q.get('go');if(g)qp={who:q.get('who')||'',cat:q.get('cat')||''};if(g)try{history.replaceState(null,'',location.pathname)}catch{}const h=g||location.hash.slice(1);if(VIEWS[h])V.view=h;render();if(d?.F)openSheet(d.F);else if(/^(quick|quick-in|cal)$/.test(h)){quick=h;runQuick()}if(d?.A)openA(d.A);connect()}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({V,F:F&&$('sheet').open?{...F,memo:$('memo').value}:null,A:A&&$('asheet').open?{...A,name:$('an').value,amt:num('aa'),qty:num('aq'),buy:num('ab'),price:num('ap')}:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
 }
