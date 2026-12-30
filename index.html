@@ -584,9 +584,9 @@ async function connect(){
   const dead=()=>{clearTimeout(timer);toast('저장소 연결이 끊겼어요. 화면을 다시 열어 주세요')};
   for(const c of['tx','cats','cards','assets','fixed','marks'])db.collection(c).onSnapshot(s=>{if(!s.metadata?.fromCache)loaded.add(c);const m={};s.docs.forEach(d=>m[d.id]=d.data());real[c]=m;if(mode==='real'&&V.view){render();runAuto();publishKids()}},dead);
   db.doc('home/settings').onSnapshot(s=>{const d=s.data()||{};if(s.exists)real.set={...d};if(!s.metadata.fromCache)settled=true;
-    if(d.started){clearTimeout(timer);ls.set('started','1');if(!forced)mode='real';render();runAuto();publishKids();runQuick()}else if(settled&&mode==='wait'){clearTimeout(timer);mode='demo';render();quick=''}},dead);
+    if(d.started||CLOUD&&settled){clearTimeout(timer);ls.set('started','1');if(!forced)mode='real';render();runAuto();publishKids();runQuick()}else if(settled&&mode==='wait'){clearTimeout(timer);mode='demo';render();quick=''}},dead);
 }
-function boot(d){if(d?.V)V={...V,...d.V};const h=location.hash.slice(1);if(VIEWS[h])V.view=h;render();if(d?.F)openSheet(d.F);else if(/^(quick|quick-in|cal)$/.test(h)){quick=h;runQuick()}if(d?.A)openA(d.A);connect()}
+function boot(d){if(d?.V)V={...V,...d.V};const g=new URLSearchParams(location.search).get('go');if(g)try{history.replaceState(null,'',location.pathname)}catch{}const h=g||location.hash.slice(1);if(VIEWS[h])V.view=h;render();if(d?.F)openSheet(d.F);else if(/^(quick|quick-in|cal)$/.test(h)){quick=h;runQuick()}if(d?.A)openA(d.A);connect()}
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({V,F:F&&$('sheet').open?{...F,memo:$('memo').value}:null,A:A&&$('asheet').open?{...A,name:$('an').value,amt:num('aa'),qty:num('aq'),buy:num('ab'),price:num('ap')}:null}));
 hot?.ready?hot.ready(boot):boot(hot?.data);
 }
