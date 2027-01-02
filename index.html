@@ -231,6 +231,7 @@ const ls={get(k){try{return localStorage.getItem('ledger.'+k)}catch{return null}
 
 // 기본 항목. 저장소에는 사용자가 바꾸거나 더한 것만 들어갑니다.
 const CATS=[['food','식비','fork-knife'],['mart','장보기','shopping-cart'],['cafe','카페·간식','coffee'],['move','교통','bus'],['house','주거·관리비','house-line'],['edu','교육·학원','graduation-cap'],['shop','쇼핑','handbag'],['med','병원·약','first-aid'],['fun','문화·여가','film-slate'],['tel','통신·구독','device-mobile'],['gift','경조사','envelope-simple'],['etc','기타','dots-three']].map(([id,name,icon],i)=>({id,name,icon,type:'out',at:i}))
+ .concat({id:'beauty',name:'미용·꾸미기',icon:'scissors',type:'out',at:6.5})
  .concat([['pay','월급','wallet'],['bonus','상여','star'],['side','부수입','coins'],['int','이자·배당','percent'],['gin','용돈·선물','gift'],['ein','기타 수입','dots-three']].map(([id,name,icon],i)=>({id,name,icon,type:'in',at:i})));
 const CARDS=['신한카드','국민카드','삼성카드','현대카드','롯데카드','하나카드','우리카드','농협카드','BC카드','카카오뱅크','토스뱅크'].map((name,i)=>({id:'c'+i,name,fav:false,who:'both',at:i,kind:i>8?'debit':'credit'}));
 const ACC=[{id:'bank',name:'주거래 통장',kind:'cash',who:'both',at:0},{id:'cash',name:'지갑 현금',kind:'cash',who:'both',at:1}];
